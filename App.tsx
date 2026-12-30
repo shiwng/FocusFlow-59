@@ -54,7 +54,6 @@ export const App: React.FC = () => {
   const [loadingAI, setLoadingAI] = useState<boolean>(false);
   
   // Refs for interval
-  const timerRef = useRef<number | null>(null);
   // Ref to hold the latest completion handler to avoid stale closures or interval resets
   const handleTimerCompleteRef = useRef<() => void>(() => {});
 
@@ -132,8 +131,6 @@ export const App: React.FC = () => {
   }, [syncSessionDate]);
 
   const handleTimerComplete = () => {
-    if (timerRef.current) clearInterval(timerRef.current);
-    
     if (soundEnabled) {
         playNotificationSound();
     }
@@ -165,27 +162,18 @@ export const App: React.FC = () => {
 
   // Timer Logic
   useEffect(() => {
-    if (status === TimerStatus.RUNNING) {
-      timerRef.current = window.setInterval(() => {
-        setTimeLeft((prev) => {
-          if (prev <= 1) {
-            // Timer Finished
-            handleTimerCompleteRef.current();
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    } else {
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-      }
-    }
-
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
+    if (status !== TimerStatus.RUNNING) return;
+    const timer = window.setInterval(() => {
+      setTimeLeft(prev => Math.max(0, prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
   }, [status]);
+
+  useEffect(() => {
+    if (status === TimerStatus.RUNNING && timeLeft === 0) {
+      handleTimerCompleteRef.current();
+    }
+  }, [status, timeLeft]);
 
   const toggleTimer = () => {
     if (status === TimerStatus.RUNNING) {

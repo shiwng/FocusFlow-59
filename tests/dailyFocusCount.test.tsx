@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { StrictMode } from 'react';
 import { App } from '../App';
 import { TimerMode } from '../types';
 
@@ -43,7 +44,7 @@ const advance = (ms: number) =>
   });
 
 const renderApp = async () => {
-  render(<App />);
+  render(<StrictMode><App /></StrictMode>);
   await act(async () => {});
 };
 
@@ -130,6 +131,23 @@ describe('Today focus count', () => {
     expect(timerText()).toBe('01:00');
     await advance(5000);
     expect(todayCount()).toBe('1 次');
+  });
+
+  it('counts automatically started phases only once', async () => {
+    await renderApp();
+    saveDurations(1, 1);
+    fireEvent.click(screen.getByTitle('Settings'));
+    fireEvent.click(screen.getByText('自动开始休息').parentElement!.querySelector('button')!);
+    fireEvent.click(screen.getByText('自动开始专注').parentElement!.querySelector('button')!);
+    fireEvent.click(screen.getByRole('button', { name: '保存设置' }));
+    start();
+    await advance(60_000);
+    expect(todayCount()).toBe('1 次');
+    await advance(60_000);
+    expect(todayCount()).toBe('1 次');
+    await advance(60_000);
+    expect(todayCount()).toBe('2 次');
+    expect(oscillatorStart).toHaveBeenCalledTimes(3);
   });
 
   it.each([
