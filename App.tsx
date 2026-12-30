@@ -26,6 +26,12 @@ const playNotificationSound = () => {
   oscillator.stop(context.currentTime + 0.5);
 };
 
+const localDateKey = (date: Date = new Date()): string => {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+};
+
 export const App: React.FC = () => {
   // Settings State
   const [workMinutes, setWorkMinutes] = useState<number>(50);
@@ -41,6 +47,7 @@ export const App: React.FC = () => {
   const [status, setStatus] = useState<TimerStatus>(TimerStatus.IDLE);
   const [timeLeft, setTimeLeft] = useState<number>(50 * 60);
   const [sessionCount, setSessionCount] = useState<number>(0);
+  const sessionDateRef = useRef<string>(localDateKey());
   
   // AI State
   const [aiData, setAiData] = useState<AIResponse | null>(null);
@@ -67,6 +74,14 @@ export const App: React.FC = () => {
     const elapsed = total - timeLeft;
     return (elapsed / total) * 100;
   }, [timeLeft, getTotalDuration]);
+
+  const syncSessionDate = useCallback(() => {
+    const today = localDateKey();
+    if (sessionDateRef.current !== today) {
+      sessionDateRef.current = today;
+      setSessionCount(0);
+    }
+  }, []);
 
   const fetchAIMessage = useCallback(async (currentMode: TimerMode) => {
     setLoadingAI(true);
@@ -101,6 +116,21 @@ export const App: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Reset the daily count at local midnight and when returning to the tab
+  useEffect(() => {
+    syncSessionDate();
+    const interval = window.setInterval(syncSessionDate, 1000);
+    document.addEventListener('visibilitychange', syncSessionDate);
+    window.addEventListener('focus', syncSessionDate);
+    window.addEventListener('pageshow', syncSessionDate);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', syncSessionDate);
+      window.removeEventListener('focus', syncSessionDate);
+      window.removeEventListener('pageshow', syncSessionDate);
+    };
+  }, [syncSessionDate]);
+
   const handleTimerComplete = () => {
     if (timerRef.current) clearInterval(timerRef.current);
     
@@ -108,9 +138,12 @@ export const App: React.FC = () => {
         playNotificationSound();
     }
 
-    // If we just finished a work session, increment count
+    // If we just finished a work session, credit it to the completion date
     if (mode === TimerMode.WORK) {
-        setSessionCount(prev => prev + 1);
+        const completedOn = localDateKey();
+        const sameDay = sessionDateRef.current === completedOn;
+        sessionDateRef.current = completedOn;
+        setSessionCount(prev => sameDay ? prev + 1 : 1);
     }
     
     const nextMode = mode === TimerMode.WORK ? TimerMode.BREAK : TimerMode.WORK;
